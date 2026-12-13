@@ -48,6 +48,9 @@ $('#music').onclick=async()=>{
  for(let a of [n,n-12]){let o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime;o.frequency.value=440*2**((a-69)/12);g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.057,t+.04);g.gain.exponentialRampToValueAtTime(.0001,t+1.5);o.connect(g).connect(audio.destination);o.start();o.stop(t+1.55)}},440)}
  $('#music').classList.toggle('on',!!audio);$('#music').title=$('#music').ariaLabel=audio?'暂停音乐':'播放音乐'
 }
+function imageAttr(src){
+ return (window.lockedMedia&&/^media\//.test(src)?'data-media':'src')+'="'+esc(src)+'"'
+}
 function cover(p){return p.image|| (p.art?art(p.art).toDataURL():'')}
 const panel=$('#page'),ed=$('#editor')
 // 分类来自本栏目当前可见的文章。旧示例按原始编号补充标签，不改写用户内容。
@@ -140,7 +143,7 @@ function cards(){
  let q=($('#search')?.value||'').trim().toLowerCase()
  const city=$('#cityFilter')?.value
  const posts=data.posts.filter(p=>(!city||p.city===city)&&p.type===current&&(!filter||tagsOf(p).includes(filter))&&[p.city,p.title,p.body,p.extra,p.type==='ai'?p.url:'',...tagsOf(p)].join(' ').toLowerCase().includes(q))
- $('#cards').innerHTML=posts.map(p=>`<a class="panel" href="#${p.type}/${p.id}">${cover(p)?'<img loading="lazy" src="'+esc(cover(p))+'" alt="">':''}<div class="info"><small>${esc(p.date)} · ${esc(p.city||(['games','dev','ai'].includes(p.type)?p.extra:label[p.type]))}${p.private?' · 仅自己可见':p.demo?' · 示例':''}</small><h2>${esc(p.title)}</h2><p>${esc(excerpt(p))}</p>${badges(p)}</div></a>`).join('')||(current==='ai'&&!q?'<div class="panel aiEmpty">'+icon('ai')+'<h2>'+esc(filter?'暂无「'+filter+'」内容':'人工智能')+'</h2><p>'+(owner?'点击右上角的 ＋，分享模型、LoRA、博主、网站或技术文章。':'这里将收录 AI 工具、创作者推荐和技术文章。')+'</p></div>':'')||(current==='footprints'&&!city&&!q&&!filter?'<p class="panel">还没有足迹，等待第一站。</p>':'<p class="panel">暂时没有匹配的内容。</p>')
+ $('#cards').innerHTML=posts.map(p=>`<a class="panel" href="#${p.type}/${p.id}">${cover(p)?'<img loading="lazy" '+imageAttr(cover(p))+' alt="">':''}<div class="info"><small>${esc(p.date)} · ${esc(p.city||(['games','dev','ai'].includes(p.type)?p.extra:label[p.type]))}${p.private?' · 仅自己可见':p.demo?' · 示例':''}</small><h2>${esc(p.title)}</h2><p>${esc(excerpt(p))}</p>${badges(p)}</div></a>`).join('')||(current==='ai'&&!q?'<div class="panel aiEmpty">'+icon('ai')+'<h2>'+esc(filter?'暂无「'+filter+'」内容':'人工智能')+'</h2><p>'+(owner?'点击右上角的 ＋，分享模型、LoRA、博主、网站或技术文章。':'这里将收录 AI 工具、创作者推荐和技术文章。')+'</p></div>':'')||(current==='footprints'&&!city&&!q&&!filter?'<p class="panel">还没有足迹，等待第一站。</p>':'<p class="panel">暂时没有匹配的内容。</p>')
 }
 const createNames={life:'写日常',dev:'新建笔记',art:'上传图片',ai:'添加 AI 内容',games:'添加游戏',footprints:'记录足迹'}
 // 省、市、投影坐标和边界。最后一行仅用于绘制海域界线。
@@ -167,6 +170,7 @@ md.renderer.rules.image=(tokens,i,options,env,self)=>{
  const src=tokens[i].attrGet('src')
  if(env.pending?.has(src))tokens[i].attrSet('src',env.pending.get(src))
  else if(!/^(https?:\/\/|media\/[a-f0-9-]+\.(png|jpg|gif|webp)$)/i.test(src))return esc(tokens[i].content)
+ if(window.lockedMedia&&src.startsWith('media/'))tokens[i].attrs[tokens[i].attrIndex('src')][0]='data-media'
  tokens[i].attrSet('referrerpolicy','no-referrer')
  return renderImage(tokens,i,options,env,self)
 }
@@ -307,7 +311,7 @@ function travelMap(){
    const body=journal.querySelector('.journalBody')
    body.innerHTML=`<div class="journalMeta"><time>${esc(p.date)}</time>${p.private?'<small>仅自己可见</small>':''}<a href="#footprints/${esc(p.id)}">查看详情 ↗</a></div>
     <h3>${esc(p.title)}</h3>${badges(p)}
-    ${cover(p)?'<img src="'+esc(cover(p))+'" alt="">':''}
+    ${cover(p)?'<img '+imageAttr(cover(p))+' alt="">':''}
     ${articleBody(p)}
     ${safe(p.url)?'<a href="'+safe(p.url)+'" target="_blank" rel="noopener noreferrer">打开链接 ↗</a>':''}`
    body.scrollTop=0
@@ -665,8 +669,8 @@ function render(){
  panel.innerHTML=`<article class="panel"><div class="row"><a href="#${isMe?'home':current}">← ${isMe?'回到首页':label[current]}</a><div class="row">${owner?'<button id="edit">编辑</button>':''}<button id="share">分享链接</button></div></div>
  <h1>${esc(p.title)}</h1><small>${isMe?'GAME DEVELOPER · AIGC':esc(p.date)+(p.city?' · '+esc(p.city):'')+(p.private?' · 仅自己可见':p.demo?' · 示例':'')}</small>
  ${isMe?'':badges(p)}
- ${cover(p)?'<img src="'+esc(cover(p))+'" alt="">':isMe?'<img src="cat.svg" style="width:124px" alt="">':''}
- ${p.type==='games'&&p.screenshots?.length?'<div class="gameStrip">'+[p.image,...p.screenshots].map((src,i)=>'<button aria-pressed="'+(i===0)+'" aria-label="查看第 '+(i+1)+' 张"><img src="'+esc(src)+'" alt=""></button>').join('')+'</div>':''}
+ ${cover(p)?'<img '+imageAttr(cover(p))+' alt="">':isMe?'<img src="cat.svg" style="width:124px" alt="">':''}
+ ${p.type==='games'&&p.screenshots?.length?'<div class="gameStrip">'+[p.image,...p.screenshots].map((src,i)=>'<button aria-pressed="'+(i===0)+'" aria-label="查看第 '+(i+1)+' 张"><img '+imageAttr(src)+' alt=""></button>').join('')+'</div>':''}
  ${articleBody(p)}
  ${p.type==='art'&&p.extra?'<div class="row"><h2>创作提示词</h2><button class="pill primary" id="copy">复制提示词</button></div><pre>'+esc(p.extra)+'</pre>':''}
  ${p.extra&&['dev','games'].includes(p.type)?'<small>'+esc(p.extra)+'</small>':''}
@@ -675,7 +679,9 @@ function render(){
   const main=panel.querySelector('article > img'),thumbs=panel.querySelectorAll('.gameStrip button')
   main.classList.add('gameShot')
   function select(i){
-   main.src=thumbs[i].firstChild.src
+   const thumb=thumbs[i].firstChild
+   if(thumb.dataset.media)main.dataset.media=thumb.dataset.media
+   else{delete main.dataset.media;main.src=thumb.src}
    main.alt=p.title+' · '+(i+1)+' / '+thumbs.length
    thumbs.forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)))
    main.onclick=()=>select((i+1)%thumbs.length)
