@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>白玛多吉 · Game Dev & AIGC</title><link rel="stylesheet" href="github-dark.min.css"><link rel="stylesheet" href="style.css"><link rel="icon" href="cat.svg"></head>
+<body><div class="sky"><i></i><i></i><i></i><i></i></div>
+<header><a class="brand" href="#home" aria-label="返回首页"><img src="cat.svg" alt=""></a><nav></nav><aside><button id="write" hidden title="写一篇"></button><button id="theme" title="切换日夜"></button><button id="music" title="播放音乐"></button></aside></header>
+<main id="home"><div id="room"></div><div id="links"></div>
+<div class="clock"><span id="weather"></span><div><b id="time"></b><small id="date"></small></div></div>
+<div class="tools"><button id="less" title="缩小"></button><button id="reset" title="恢复初始视角"></button><button id="more" title="放大"></button><em></em><button id="tags" title="显示或隐藏标签"></button><button id="flight">切换至舱外</button></div>
+<div class="help"></div></main>
+<section id="page" hidden></section><dialog id="editor"></dialog><div id="toast" role="status"></div>
+<script src="content.js"></script><script src="art.js"></script><script src="markdown-it.min.js"></script><script src="highlight.min.js"></script><script src="app.js"></script><script src="three.min.js"></script><script src="room.js"></script></body></html>
