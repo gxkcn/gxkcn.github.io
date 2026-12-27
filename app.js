@@ -74,17 +74,97 @@ function badges(p){
  const tags=tagsOf(p)
  return tags.length?'<div class="badges">'+tags.map(t=>'<span># '+esc(t)+'</span>').join('')+'</div>':''
 }
+let expandedTags=false, filterObserver, deleting=false
+function foldFilters(){
+ const bar=$('#filters')
+ const toggle=document.createElement('button')
+ toggle.className='foldTags'
+ toggle.setAttribute('aria-controls','filters')
+ bar.after(toggle)
+ function measure(){
+  const items=[...bar.children]
+  const top=bar.getBoundingClientRect().top
+  const rows=[...new Set(items.map(el=>el.offsetTop))]
+  const overflow=rows.length>2
+  toggle.hidden=!overflow
+  const open=expandedTags&&overflow
+  toggle.textContent=open?'收起标签  ↑':'展开全部标签  ↓'
+  toggle.setAttribute('aria-expanded',String(open))
+  const limit=overflow&&!open?rows[2]:Infinity
+  let height=0
+  for(const el of items){
+   const hide=el.offsetTop>=limit
+   el.style.visibility=hide?'hidden':''
+   if(!hide)height=Math.max(height,el.getBoundingClientRect().bottom-top)
+  }
+  bar.style.maxHeight=limit===Infinity?'':Math.ceil(height)+'px'
+ }
+ toggle.onclick=()=>{
+  expandedTags=!expandedTags
+  if(!expandedTags){
+   const active=bar.querySelector('[aria-pressed=true]')?.closest('#filters > *')
+   if(active&&active!==bar.firstElementChild)bar.firstElementChild.after(active)
+  }
+  measure()
+  if(toggle.getBoundingClientRect().top<0)bar.scrollIntoView({block:'center'})
+ }
+ filterObserver=new ResizeObserver(measure)
+ filterObserver.observe(bar)
+ measure()
+}
+async function deleteFromList(tag,post){
+ if(!owner||deleting)return
+ const type=current
+ const matches=p=>p.type===type&&(post?p.id===post.id:customTags(p).includes(tag))
+ const count=data.posts.filter(matches).length
+ if(!count||!confirm(post?'确定删除《'+post.title+'》？':'从「'+label[type]+'」的 '+count+' 篇内容中移除标签「'+tag+'」？内容不会删除。'))return
+ const posts=post?data.posts.filter(p=>!matches(p)):data.posts.map(p=>matches(p)?{...p,tags:customTags(p).filter(t=>t!==tag)}:p)
+ deleting=true
+ try{
+  data=await api('/save',{...data,posts})
+  if(type===current&&$('#cards')){
+   if(type==='footprints'){
+    const q=$('#search').value,y=scrollY
+    render();$('#search').value=q;cards();window.scrollTo(0,y)
+   }else{
+    filters();cards()
+   }
+  }
+  toast(post?'已删除内容':'已移除标签')
+ }catch(e){toast(e.message)}
+ finally{deleting=false}
+}
 function filters(){
  const tags=['',...availableTags(current)]
  if(!tags.includes(filter))filter=''
  const bar=$('#filters')
- bar.innerHTML=tags.map(t=>'<button type="button" aria-pressed="'+(filter===t)+'">'+esc(t||'全部')+'</button>').join('')
- bar.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{
-  filter=tags[i]
-  bar.querySelector('[aria-pressed=true]').ariaPressed='false'
-  b.ariaPressed='true'
-  cards()
- })
+ filterObserver?.disconnect()
+ $('.foldTags')?.remove()
+ bar.replaceChildren()
+ for(const t of tags){
+  const item=document.createElement('span'),b=document.createElement('button')
+  b.type='button'
+  b.textContent=t||'全部'
+  b.setAttribute('aria-pressed',String(filter===t))
+  b.onclick=()=>{
+   filter=t
+   bar.querySelector('[aria-pressed=true]').setAttribute('aria-pressed','false')
+   b.setAttribute('aria-pressed','true')
+   cards()
+  }
+  item.append(b)
+  if(owner&&t&&!categories(current).includes(t)){
+   const x=document.createElement('button')
+   x.className='removeTag'
+   x.textContent='×'
+   x.title=x.ariaLabel='删除标签「'+t+'」'
+   x.onclick=()=>deleteFromList(t)
+   item.append(x)
+  }
+  bar.append(item)
+ }
+ if(filter&&!expandedTags)bar.firstElementChild.after(bar.querySelector('[aria-pressed=true]').parentElement)
+ foldFilters()
 }
 // 草稿标签只在表单内变动，关闭不保存不会改动原文。支持带空格的词组及中英文逗号。
 function tagEditor(form,p){
@@ -143,7 +223,11 @@ function cards(){
  let q=($('#search')?.value||'').trim().toLowerCase()
  const city=$('#cityFilter')?.value
  const posts=data.posts.filter(p=>(!city||p.city===city)&&p.type===current&&(!filter||tagsOf(p).includes(filter))&&[p.city,p.title,p.body,p.extra,p.type==='ai'?p.url:'',...tagsOf(p)].join(' ').toLowerCase().includes(q))
- $('#cards').innerHTML=posts.map(p=>`<a class="panel" href="#${p.type}/${p.id}">${cover(p)?'<img loading="lazy" '+imageAttr(cover(p))+' alt="">':''}<div class="info"><small>${esc(p.date)} · ${esc(p.city||(['games','dev','ai'].includes(p.type)?p.extra:label[p.type]))}${p.private?' · 仅自己可见':p.demo?' · 示例':''}</small><h2>${esc(p.title)}</h2><p>${esc(excerpt(p))}</p>${badges(p)}</div></a>`).join('')||(current==='ai'&&!q?'<div class="panel aiEmpty">'+icon('ai')+'<h2>'+esc(filter?'暂无「'+filter+'」内容':'人工智能')+'</h2><p>'+(owner?'点击右上角的 ＋，分享模型、LoRA、博主、网站或技术文章。':'这里将收录 AI 工具、创作者推荐和技术文章。')+'</p></div>':'')||(current==='footprints'&&!city&&!q&&!filter?'<p class="panel">还没有足迹，等待第一站。</p>':'<p class="panel">暂时没有匹配的内容。</p>')
+ $('#cards').innerHTML=posts.map(p=>`<div class="postTile"><a class="panel" href="#${p.type}/${p.id}">${cover(p)?'<img loading="lazy" '+imageAttr(cover(p))+' alt="">':''}<div class="info"><small>${esc(p.date)} · ${esc(p.city||(['games','dev','ai'].includes(p.type)?p.extra:label[p.type]))}${p.private?' · 仅自己可见':p.demo?' · 示例':''}</small><h2>${esc(p.title)}</h2><p>${esc(excerpt(p))}</p>${badges(p)}</div></a>${owner?'<button class="removePost" type="button">×</button>':''}</div>`).join('')||(current==='ai'&&!q?'<div class="panel aiEmpty">'+icon('ai')+'<h2>'+esc(filter?'暂无「'+filter+'」内容':'人工智能')+'</h2><p>'+(owner?'点击右上角的 ＋，分享模型、LoRA、博主、网站或技术文章。':'这里将收录 AI 工具、创作者推荐和技术文章。')+'</p></div>':'')||(current==='footprints'&&!city&&!q&&!filter?'<p class="panel">还没有足迹，等待第一站。</p>':'<p class="panel">暂时没有匹配的内容。</p>')
+ $('#cards').querySelectorAll('.removePost').forEach((b,i)=>{
+  b.title=b.ariaLabel='删除《'+posts[i].title+'》'
+  b.onclick=()=>deleteFromList(null,posts[i])
+ })
 }
 const createNames={life:'写日常',dev:'新建笔记',art:'上传图片',ai:'添加 AI 内容',games:'添加游戏',footprints:'记录足迹'}
 // 省、市、投影坐标和边界。最后一行仅用于绘制海域界线。
@@ -174,6 +258,33 @@ md.renderer.rules.image=(tokens,i,options,env,self)=>{
  tokens[i].attrSet('referrerpolicy','no-referrer')
  return renderImage(tokens,i,options,env,self)
 }
+function seriesPanel(post){
+ const s=data.series?.find(x=>post.id===x.game||post.id===x.index||x.chapters.some(c=>c.ids.includes(post.id)))
+ if(!s)return ''
+ const visible=new Map(data.posts.filter(p=>!p.private).map(p=>[p.id,p]))
+ const link=(id,text)=>{
+  const p=visible.get(id)
+  return p?'<a href="#'+esc(p.type)+'/'+esc(id)+'">'+esc(text||p.title)+'</a>':''
+ }
+ const ids=s.chapters.flatMap(c=>c.ids).filter(id=>visible.has(id))
+ const pos=ids.indexOf(post.id)
+ if(pos>=0){
+  return '<section class="readingTrail" aria-label="专栏导航">'+
+   link(s.index,'专栏目录')+link(s.game,'游戏作品')+
+   (pos?link(ids[pos-1],'上一篇　'+visible.get(ids[pos-1]).title):'')+
+   (pos+1<ids.length?link(ids[pos+1],'下一篇　'+visible.get(ids[pos+1]).title):'')+'</section>'
+ }
+ if(post.id!==s.index&&post.id!==s.game)return ''
+ const contents=s.chapters.map(c=>{
+  const list=c.ids.map(id=>link(id)).join('')
+  return list?'<h3>'+esc(c.name)+'</h3>'+list:''
+ }).join('')
+ const more=s.related.map(id=>link(id)).join('')
+ return '<section class="readingTrail"><h2>开发手记 · '+ids.length+' 篇</h2>'+
+  (post.id===s.game?link(s.index,'专栏导读与目录 →'):link(s.game,'查看游戏截图 →'))+
+  contents+(more?'<h3>延伸阅读</h3>'+more:'')+'</section>'
+}
+
 function articleBody(p){
  if(p.markdown&&noteSections.includes(p.type))return '<div class="mdBody">'+md.render(p.body)+'</div>'
  return '<div class="prose">'+postText(p.body)+'</div>'
@@ -586,6 +697,7 @@ function siteDirectory(){
   }
   $('#filters').append(b)
  }
+ foldFilters()
  if(owner)$('#siteManage').onclick=e=>{
   managing=!managing;e.currentTarget.textContent=managing?'完成管理':'管理网站'
   e.currentTarget.classList.toggle('primary',managing);draw()
@@ -651,7 +763,18 @@ function editSite(site={}){
 
 function render(){
  let [key,id]=location.hash.slice(1).split('/')
- if(key!==current)filter=''
+ filterObserver?.disconnect()
+ if(key!==current){filter='';expandedTags=false}
+ panel.classList.toggle('adminPage',key==='admin')
+ if(key==='admin'){
+  current='admin'
+  document.title='管理后台 · '+data.name
+  $('#home').hidden=true;panel.hidden=false;$('#write').hidden=true
+  $('nav .active')?.classList.remove('active')
+  panel.textContent='正在连接管理后台…'
+  window.openDashboard?.(id)
+  return
+ }
  current=label[key]?key:'home'
  let post=data.posts.find(p=>p.type===current&&p.id===id)
  document.title=(post?.title||label[current])+' · '+data.name
@@ -672,6 +795,7 @@ function render(){
  ${cover(p)?'<img '+imageAttr(cover(p))+' alt="">':isMe?'<img src="cat.svg" style="width:124px" alt="">':''}
  ${p.type==='games'&&p.screenshots?.length?'<div class="gameStrip">'+[p.image,...p.screenshots].map((src,i)=>'<button aria-pressed="'+(i===0)+'" aria-label="查看第 '+(i+1)+' 张"><img '+imageAttr(src)+' alt=""></button>').join('')+'</div>':''}
  ${articleBody(p)}
+ ${seriesPanel(p)}
  ${p.type==='art'&&p.extra?'<div class="row"><h2>创作提示词</h2><button class="pill primary" id="copy">复制提示词</button></div><pre>'+esc(p.extra)+'</pre>':''}
  ${p.extra&&['dev','games'].includes(p.type)?'<small>'+esc(p.extra)+'</small>':''}
  ${safe(isMe?data.url:p.url)?'<a class="pill primary" target="_blank" rel="noopener noreferrer" href="'+safe(isMe?data.url:p.url)+'">'+(isMe?'个人主页':p.type==='ai'?aiLinks[p.extra]||'打开链接':'打开链接')+' ↗</a>':''}${isMe?contacts():''}</article>`
@@ -690,6 +814,7 @@ function render(){
   select(0)
  }
  if(isMe)setupContacts()
+ else window.showDiscussion?.(post)
  $('#share').onclick=()=>copy(location.href,owner||location.protocol==='file:'?'已复制本机地址，公开分享需先发布网站':'已复制链接')
  if(p.private)$('#share').hidden=true
  if($('#copy'))$('#copy').onclick=()=>copy(p.extra,'已复制提示词')
@@ -843,7 +968,7 @@ function edit(p={}){
  $('#publish').onclick=async()=>{try{await api('/publish',{});$('#status').textContent='已导出已保存的内容到 Myweb/public，上传前请检查是否包含私人信息。'}catch(e){$('#status').textContent=e.message}}
  async function save(next,to){
  try{
- data=await api('/save',next);ed.close();location.hash=to;render();toast('已保存')
+ data=await api('/save',next);ed.close();if(current!=='admin')location.hash=to;render();toast('已保存')
  }catch(e){$('#status').textContent=e.message}
  }
  $('#clean').onclick=()=>{if(confirm('移除所有未编辑的示例内容？'))save({...data,posts:data.posts.filter(p=>!p.demo)},'home')}
@@ -866,7 +991,7 @@ function edit(p={}){
  submit.disabled=true
  try{
  await prepareNote(item)
- await save({...data,posts:[item,...data.posts.filter(x=>x.id!==item.id)].sort((a,b)=>b.date.localeCompare(a.date))},item.type+'/'+item.id)
+ await save({...data,posts:[item,...data.posts.filter(x=>x.id!==item.id)].sort((a,b)=>(b.date || '').localeCompare(a.date || ''))},item.type+'/'+item.id)
  }catch(error){form.querySelector('#status').textContent=error.message}
  finally{submit.disabled=false}
  }
